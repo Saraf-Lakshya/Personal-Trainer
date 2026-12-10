@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { TrendingUp, TrendingDown, ChevronRight, Check, Plus, Download } from 'lucide-react'
 import { SESSIONS, SESSION_META, WEEKS, getSessionColor, getTodayScheduleInfo } from '../data/workoutPlan'
 
-function exportCsv(sessions) {
+function exportCsv(sessions, weights = []) {
   const rows = ['Date,Session,Exercise,Set,Weight (kg),Reps,Duration (s)']
   for (const s of sessions) {
     const label = SESSION_META[s.sessionKey]?.label ?? s.sessionKey
@@ -23,6 +23,10 @@ function exportCsv(sessions) {
         }
       }
     }
+  }
+  // Body-weight log, one row per entry: Session = "Body Weight", kg in the Weight column
+  for (const w of weights) {
+    rows.push(`${w.date},Body Weight,,,${w.weight},,`)
   }
   const blob = new Blob([rows.join('\n')], { type: 'text/csv' })
   const url = URL.createObjectURL(blob)
@@ -80,7 +84,7 @@ export default function Dashboard({ history, user, weights, onLogWeight, onStart
                   🔑 Change Password
                 </button>
                 <button
-                  onClick={() => { setShowMenu(false); exportCsv(history) }}
+                  onClick={() => { setShowMenu(false); exportCsv(history, weights) }}
                   className="w-full px-3 py-3 text-left text-sm text-gray-200 active:bg-gray-700 border-t border-gray-700 flex items-center gap-2"
                 >
                   <Download size={14} /> Export CSV
