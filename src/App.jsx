@@ -11,7 +11,7 @@ import { useAuth } from './hooks/useAuth'
 import { useWorkoutData } from './hooks/useWorkoutData'
 import { useBodyWeight } from './hooks/useBodyWeight'
 import { useAppUpdate } from './hooks/useAppUpdate'
-import { SESSION_META, getSessionColor } from './data/workoutPlan'
+import { SESSIONS, SESSION_META, getSessionColor, RATINGS } from './data/workoutPlan'
 
 function LoadingScreen() {
   return (
@@ -49,7 +49,7 @@ export default function App() {
   const { user, recoveryMode, signOut } = useAuth()
   const {
     sessions, loading, loadError, addSession, deleteSession, refetch,
-    pendingDraft, completeDraft, discardDraft,
+    pendingDraft, completeDraft, discardDraft, rateSession,
   } = useWorkoutData(user?.id)
   const { weights, logWeight } = useBodyWeight(user?.id)
 
@@ -58,6 +58,7 @@ export default function App() {
   const [activeDraftData, setActiveDraftData] = useState(null)
   const [changingPassword, setChangingPassword] = useState(false)
   const [failedRecord, setFailedRecord] = useState(null)
+  const [ratingFor, setRatingFor] = useState(null) // id of the just-saved session awaiting an optional rating
 
   // Pick up new app versions, but never reload during a workout or unsaved save
   useAppUpdate(!activeSessionKey && !failedRecord)
@@ -92,7 +93,30 @@ export default function App() {
   }
 
   const handleDiscardDraft = () => {
+    if (!window.confirm('Delete this unfinished workout? Its sets will be lost permanently.')) return
     discardDraft(pendingDraft.id)
+  }
+
+  // Save an unfinished workout as-is, without reopening it
+  const handleSaveDraft = async () => {
+    const d = pendingDraft
+    const record = {
+      date: d.date,
+      sessionKey: d.sessionKey,
+      durationSeconds: d.durationSeconds ?? 0,
+      exercises: SESSIONS[d.sessionKey]?.isHomeSession
+        ? []
+        : (d.exercises ?? [])
+            .filter(e => e.exerciseId !== '_warmup' && e.exerciseId !== '_cooldown')
+            .map(e => ({ exerciseId: e.exerciseId, exerciseName: e.exerciseName, sets: e.sets ?? [] })),
+    }
+    try {
+      const saved = await completeDraft(d.id, record)
+      if (saved?.id) setRatingFor(saved.id)
+    } catch (err) {
+      console.error('Saving unfinished workout failed:', err)
+      window.alert('Could not save — check your connection and try again.')
+    }
   }
 
   const handleCompleteWorkout = async (record) => {
@@ -100,12 +124,14 @@ export default function App() {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         if (attempt > 0) await new Promise(r => setTimeout(r, 1000 * attempt))
+        let saved
         if (_draftId) {
-          await completeDraft(_draftId, cleanRecord)
+          saved = await completeDraft(_draftId, cleanRecord)
         } else {
-          await addSession(cleanRecord)
+          saved = await addSession(cleanRecord)
         }
         setFailedRecord(null)
+        if (saved?.id) setRatingFor(saved.id)
         setActiveSessionKey(null)
         setActiveDraftData(null)
         setView('dashboard')
@@ -174,7 +200,35 @@ export default function App() {
         </>
       )}
 
-      {pendingDraft && view !== 'workout' && (
+      {ratingFor && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-gray-950/90 backdrop-blur-sm px-6 animate-fade-in">
+          <div className="w-full max-w-sm">
+            <p className="text-green-400 text-sm font-semibold text-center">✓ Workout saved</p>
+            <p className="text-white font-bold text-xl text-center mt-2">How did that feel?</p>
+            <p className="text-gray-500 text-sm text-center mt-1">Optional — logging this helps you spot your patterns.</p>
+            <div className="flex justify-between gap-2 mt-7">
+              {RATINGS.map(r => (
+                <button
+                  key={r.value}
+                  onClick={() => { rateSession(ratingFor, r.value); setRatingFor(null) }}
+                  className="flex-1 flex flex-col items-center gap-1.5 py-3 rounded-2xl bg-gray-900 border border-gray-800 active:bg-gray-800 active:scale-95 transition-transform"
+                >
+                  <span className="text-3xl">{r.emoji}</span>
+                  <span className="text-[10px] text-gray-400 font-medium">{r.label}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setRatingFor(null)}
+              className="w-full text-gray-500 text-sm mt-6 py-2 active:text-gray-300"
+            >
+              Skip
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pendingDraft && view !== 'workout' && !ratingFor && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-gray-950/80 backdrop-blur-sm px-4 pb-8 animate-fade-in">
           <div className="w-full max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-5 shadow-2xl">
             <div className="flex items-center gap-2 mb-1">
@@ -190,6 +244,12 @@ export default function App() {
                 className="flex-1 py-3 rounded-xl bg-gray-800 text-gray-200 font-semibold text-sm active:bg-gray-700"
               >
                 Discard
+              </button>
+              <button
+                onClick={handleSaveDraft}
+                className="flex-1 py-3 rounded-xl bg-gray-800 text-gray-200 font-semibold text-sm active:bg-gray-700"
+              >
+                Save it
               </button>
               <button
                 onClick={handleResumeDraft}

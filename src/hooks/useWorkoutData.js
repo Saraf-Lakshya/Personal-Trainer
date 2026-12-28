@@ -79,6 +79,7 @@ export function useWorkoutData(userId) {
       else saved = { ...saved, rating: record.rating }
     }
     setSessions(prev => [...prev, saved])
+    return saved
   }, [userId])
 
   const completeDraft = useCallback(async (draftId, record) => {
@@ -96,9 +97,9 @@ export function useWorkoutData(userId) {
     if (error) throw error
     // Draft row is gone (e.g. discarded on another device) — save as a new session instead
     if (!data?.length) {
-      await addSession(record)
+      const added = await addSession(record)
       setPendingDraft(prev => prev?.id === draftId ? null : prev)
-      return
+      return added
     }
     let saved = fromDb(data[0])
     if (record.rating != null) {
@@ -111,7 +112,19 @@ export function useWorkoutData(userId) {
     }
     setSessions(prev => [...prev, saved])
     setPendingDraft(null)
+    return saved
   }, [userId, addSession])
+
+  // Rating is asked after the workout is already saved, so it's a separate update
+  const rateSession = useCallback(async (id, rating) => {
+    const { error } = await supabase
+      .from('sessions')
+      .update({ rating })
+      .eq('id', id)
+      .eq('user_id', userId)
+    if (error) { console.warn('Could not save session rating', error); return }
+    setSessions(prev => prev.map(s => s.id === id ? { ...s, rating } : s))
+  }, [userId])
 
   const discardDraft = useCallback(async (id) => {
     if (!id || !userId) return
@@ -130,6 +143,6 @@ export function useWorkoutData(userId) {
 
   return {
     sessions, loading, loadError, addSession, deleteSession, refetch: fetchSessions,
-    pendingDraft, completeDraft, discardDraft,
+    pendingDraft, completeDraft, discardDraft, rateSession,
   }
 }

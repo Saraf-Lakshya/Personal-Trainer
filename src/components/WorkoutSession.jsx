@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { ArrowLeft, CheckCircle, Timer, Zap, Plus, Pencil, X, RotateCcw, ExternalLink, Trophy } from 'lucide-react'
-import { SESSIONS, getSessionColor, RATINGS, ALL_TRACKABLE_EXERCISES, isSameExercise, normalizeExerciseName } from '../data/workoutPlan'
+import { SESSIONS, getSessionColor, ALL_TRACKABLE_EXERCISES, isSameExercise, normalizeExerciseName } from '../data/workoutPlan'
 import ExerciseCard from './ExerciseCard'
 import RestTimer from './RestTimer'
 import ExerciseHistory from './ExerciseHistory'
@@ -82,9 +82,7 @@ export default function WorkoutSession({ sessionKey, history, onComplete, onCanc
   const [newExReps, setNewExReps] = useState(10)
   const [confirmExit, setConfirmExit] = useState(false)
   const [confirmFinish, setConfirmFinish] = useState(false)
-  const [showRating, setShowRating] = useState(false)
   const [historyModal, setHistoryModal] = useState(null)
-  const finishRecordRef = useRef(null)
 
   // Personal-record celebration
   const [prCelebration, setPrCelebration] = useState(null)
@@ -386,14 +384,8 @@ export default function WorkoutSession({ sessionKey, history, onComplete, onCanc
               sets: state.sets,
             })),
     }
-    finishRecordRef.current = record
-    setShowRating(true)
-  }
-
-  const submitRating = (rating) => {
-    const rec = finishRecordRef.current
-    setShowRating(false)
-    onComplete(rating != null ? { ...rec, rating } : rec)
+    // Save straight away — the rating is asked afterwards and is optional
+    onComplete(record)
   }
 
   const formatElapsed = (secs) => {
@@ -614,33 +606,6 @@ export default function WorkoutSession({ sessionKey, history, onComplete, onCanc
           history={history}
           onClose={() => setHistoryModal(null)}
         />
-      )}
-
-      {showRating && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-gray-950/90 backdrop-blur-sm px-6 animate-fade-in">
-          <div className="w-full max-w-sm">
-            <p className="text-white font-bold text-xl text-center">How did that feel?</p>
-            <p className="text-gray-500 text-sm text-center mt-1">Logging this helps you spot your patterns.</p>
-            <div className="flex justify-between gap-2 mt-7">
-              {RATINGS.map(r => (
-                <button
-                  key={r.value}
-                  onClick={() => submitRating(r.value)}
-                  className="flex-1 flex flex-col items-center gap-1.5 py-3 rounded-2xl bg-gray-900 border border-gray-800 active:bg-gray-800 active:scale-95 transition-transform"
-                >
-                  <span className="text-3xl">{r.emoji}</span>
-                  <span className="text-[10px] text-gray-400 font-medium">{r.label}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => submitRating(null)}
-              className="w-full text-gray-500 text-sm mt-6 py-2 active:text-gray-300"
-            >
-              Skip
-            </button>
-          </div>
-        </div>
       )}
 
       {confirmFinish && (
